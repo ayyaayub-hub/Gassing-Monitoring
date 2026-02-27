@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Torjan 7000 Gi Gassing Monitoring</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+body { font-family: Arial; padding:5px; text-align:center;}
+table { border-collapse: collapse; width:100%; margin-top:15px; }
+th,td { border:1px solid #ccc; padding:6px; text-align:center; }
+input { width:70px; padding:4px; }
+.ok{background:#c8f7c5;}
+.warn{background:#ffe4b3;}
+.bad{background:#ffb3b3;}
+.bigResult{
+margin-top:20px;
+padding:20px;
+font-size:26px;
+text-align:center;
+font-weight:bold;
+}
+.good{background:#27ae60;color:white;}
+.notgood{background:#c0392b;color:white;}
+canvas{margin-top:20px;}
+</style>
+</head>
+
+<body>
+
+<h2>Trojan 7000 Gi</h2>
+<h3>Gassing Monitoring</h3>
+
+<table id="mainTable">
+<tr>
+<th>Menit</th>
+<th>Range</th>
+<th>Estimasi</th>
+<th>Aktual</th>
+<th>Status</th>
+</tr>
+</table>
+
+<canvas id="chart"></canvas>
+
+<div id="extendedSection" style="display:none; margin-top:20px;">
+<h4>Monitoring Lanjutan (35–45 menit)</h4>
+<table>
+<tr><td>35</td><td><input type="number" step="0.001" id="a35" oninput="checkExtended()"></td></tr>
+<tr><td>40</td><td><input type="number" step="0.001" id="a40" oninput="checkExtended()"></td></tr>
+<tr><td>45</td><td><input type="number" step="0.001" id="a45" oninput="checkExtended()"></td></tr>
+</table>
+</div>
+
+<div id="finalResult" class="bigResult"></div>
+
+<script>
+
+const ranges={
+1:[1.31,1.35],
+5:[1.11,1.21],
+10:[1.07,1.12],
+15:[1.05,1.08],
+20:[1.03,1.06],
+25:[0.97,1.05],
+30:[0.98,1.02]
+};
+
+const minutes=[1,5,10,15,20,25,30];
+const table=document.getElementById("mainTable");
+
+for(let m of minutes){
+table.innerHTML+=`
+<tr>
+<td>${m}</td>
+<td>${ranges[m][0]} - ${ranges[m][1]}</td>
+<td id="e${m}">-</td>
+<td><input type="number" step="0.001" id="a${m}" oninput="updateAll()"></td>
+<td id="s${m}"></td>
+</tr>
+`;
+}
+
+let chart=new Chart(document.getElementById("chart"),{
+type:"line",
+data:{
+labels:minutes,
+datasets:[
+{label:"Aktual",data:[],fill:false,tension:0.1}
+]
+},
+options:{responsive:true,scales:{y:{min:0.9,max:1.4}}}
+});
+
+function model(base,step){
+let k=0.045;
+let target=1.0;
+return (target+(base-target)*Math.exp(-k*step));
+}
+
+function updateAll(){
+
+let actualData=[];
+let lastMinute=null;
+let lastValue=null;
+
+// cari aktual terakhir
+for(let m of minutes){
+let val=parseFloat(document.getElementById("a"+m).value);
+if(val){
+lastMinute=m;
+lastValue=val;
+checkStatus(m,val);
+actualData.push(val);
+}
+else{
+actualData.push(null);
+}
+}
+
+// rolling estimation
+if(lastMinute && lastMinute<30){
+for(let m of minutes){
+if(m>lastMinute){
+let est=model(lastValue,m-lastMinute).toFixed(3);
+document.getElementById("e"+m).innerText=est;
+}
+}
+}
+
+// update grafik
+chart.data.datasets[0].data=actualData;
+chart.update();
+
+// evaluasi akhir
+if(lastMinute==30){
+evaluateFinal(lastValue);
+}
+}
+
+function checkStatus(minute,value){
+let cell=document.getElementById("s"+minute);
+let min=ranges[minute][0];
+let max=ranges[minute][1];
+
+if(value>=min && value<=max){
+cell.innerHTML="Masuk Spek";
+cell.className="ok";
+}
+else if(value>max){
+cell.innerHTML="Berat";
+cell.className="warn";
+}
+else{
+cell.innerHTML="Ringan";
+cell.className="bad";
+}
+}
+
+function evaluateFinal(final){
+let result=document.getElementById("finalResult");
+
+if(final>=0.98 && final<=1.02){
+result.innerHTML="PRODUK GOOD";
+result.className="bigResult good";
+}
+else{
+document.getElementById("extendedSection").style.display="block";
+result.innerHTML="Monitoring Lanjutan Diperlukan";
+result.className="bigResult warn";
+}
+}
+
+function checkExtended(){
+let result=document.getElementById("finalResult");
+let checkMinutes=[35,40,45];
+
+for(let m of checkMinutes){
+let val=parseFloat(document.getElementById("a"+m).value);
+if(val && val>=0.98 && val<=1.02){
+result.innerHTML="PRODUK GOOD (Extended)";
+result.className="bigResult good";
+return;
+}
+}
+
+let val45=parseFloat(document.getElementById("a45").value);
+if(val45 && (val45<0.98 || val45>1.02)){
+result.innerHTML="PRODUK TIDAK GOOD";
+result.className="bigResult notgood";
+}
+}
+
+</script>
+
+</body>
+</html>
